@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스네이크 게임</title>
+<style>
+:root{color-scheme:dark; font-family:Inter,Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#09110e; color:#eaf5ed}
+*{box-sizing:border-box} body{margin:0; min-height:100vh; display:grid; place-items:center; padding:28px 16px; background:radial-gradient(ellipse at 50% -10%,#20392c 0,transparent 48%),#09110e}
+main{width:min(100%,610px)} header{display:flex; justify-content:space-between; align-items:end; gap:16px; margin-bottom:20px}.eyebrow{color:#82d79e; text-transform:uppercase; font-size:11px; font-weight:800; letter-spacing:.2em; margin:0 0 8px}h1{font-size:clamp(30px,6vw,42px); letter-spacing:-.05em; margin:0; line-height:1} .scoreboard{display:flex; gap:8px}.scorebox{background:#15241c; border:1px solid #294333; border-radius:12px; min-width:72px; padding:9px 13px; text-align:center}.scorebox span{display:block; font-size:10px; color:#93ad9c; font-weight:700; letter-spacing:.08em}.scorebox strong{display:block; font-size:22px; line-height:1.2; margin-top:3px; font-variant-numeric:tabular-nums}
+.board{position:relative; padding:8px; border:1px solid #2b4937; border-radius:20px; background:#14241a; box-shadow:0 22px 80px #0008}.board canvas{display:block; width:100%; aspect-ratio:1; border-radius:13px; background:#0d1a12}.overlay{position:absolute; inset:8px; border-radius:13px; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; background:rgba(5,15,9,.72)}.overlay[hidden]{display:none}.overlay-inner{max-width:300px}.badge{display:inline-grid; place-items:center; width:52px; height:52px; background:#a5f3b5; color:#0a2914; border-radius:16px; font-size:26px; font-weight:800; margin-bottom:14px}.overlay h2{font-size:27px; letter-spacing:-.04em; margin:0 0 8px}.overlay p{color:#b2c7b8; line-height:1.6; margin:0 0 18px; font-size:14px}button{font:inherit; cursor:pointer}.primary{border:0; background:#a5f3b5; color:#0b2713; border-radius:10px; padding:11px 20px; font-weight:800}.primary:hover{background:#c4ffcf}.primary:focus-visible,.secondary:focus-visible{outline:3px solid #fff; outline-offset:3px}
+.toolbar{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px}.hint{font-size:13px; color:#9db3a4; line-height:1.6}.hint b{color:#d0e2d5}.secondary{border:1px solid #34523e; color:#d7e9dc; background:#15251a; padding:9px 14px; border-radius:9px; font-size:13px; font-weight:700; white-space:nowrap}.secondary:hover{background:#20392a}footer{margin-top:18px; color:#708c79; font-size:12px;text-align:center}
+@media(max-width:430px){.scorebox{min-width:62px;padding:7px 8px}.scoreboard{gap:5px}.toolbar{align-items:flex-start}.hint{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><p class="eyebrow">Classic arcade</p><h1>스네이크 게임</h1></div><div class="scoreboard"><div class="scorebox"><span>점수</span><strong id="score">0</strong></div><div class="scorebox"><span>최고 점수</span><strong id="best">0</strong></div></div></header>
+<div class="board"><canvas id="game" width="600" height="600" role="img" aria-label="스네이크 게임 보드"></canvas><div class="overlay" id="overlay"><div class="overlay-inner"><div class="badge" aria-hidden="true">↗</div><h2 id="message">준비됐나요?</h2><p id="description">방향키로 뱀을 움직여 먹이를 모으세요.<br>벽과 자신의 몸에 부딪히면 게임이 끝나요.</p><button class="primary" id="start" type="button">게임 시작</button></div></div></div>
+<div class="toolbar"><div class="hint"><b>방향키</b> 이동 &nbsp;·&nbsp; <b>스페이스바</b> 일시정지</div><button class="secondary" id="restart" type="button">다시 시작</button></div>
+<footer>먹이를 먹을수록 조금씩 빨라져요.</footer>
+<div id="announcer" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+</main>
+<script>
+(()=>{
+'use strict';
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),overlay=document.getElementById('overlay'),message=document.getElementById('message'),description=document.getElementById('description'),startButton=document.getElementById('start'),announce=document.getElementById('announcer');
+const N=20, CELL=canvas.width/N;
+let snake, direction, nextDirection, food, score, best=0, state='ready', timer=null, turned=false;
+try{best=Number(localStorage.getItem('snake-best'))||0}catch(e){} bestEl.textContent=best;
+function reset(){clearTimeout(timer);snake=[{x:9,y:10},{x:8,y:10},{x:7,y:10}];direction={x:1,y:0};nextDirection={...direction};score=0;turned=false;scoreEl.textContent='0';food=spawnFood();draw()}
+function spawnFood(){const empty=[];for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!snake.some(p=>p.x===x&&p.y===y))empty.push({x,y});return empty.length?empty[Math.floor(Math.random()*empty.length)]:null}
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function draw(){ctx.fillStyle='#0d1a12';ctx.fillRect(0,0,600,600);for(let y=0;y<N;y++)for(let x=0;x<N;x++)if((x+y)%2===0){ctx.fillStyle='#112118';ctx.fillRect(x*CELL,y*CELL,CELL,CELL)}if(food){ctx.fillStyle='#f5a875';ctx.beginPath();ctx.arc((food.x+.5)*CELL,(food.y+.5)*CELL,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffd9bd';ctx.beginPath();ctx.arc((food.x+.38)*CELL,(food.y+.38)*CELL,2.5,0,Math.PI*2);ctx.fill()}snake.forEach((p,i)=>{rounded(p.x*CELL+2,p.y*CELL+2,CELL-4,CELL-4,7,i===0?'#c4fbd0':'#72d590');if(i===0){const cx=(p.x+.5)*CELL,cy=(p.y+.5)*CELL,dx=direction.x,dy=direction.y;ctx.fillStyle='#183524';for(const side of [-1,1]){ctx.beginPath();ctx.arc(cx+dx*5-dy*side*5,cy+dy*5+dx*side*5,2,0,Math.PI*2);ctx.fill()}}})}
+function show(title,text,buttonText){message.textContent=title;description.textContent=text;startButton.textContent=buttonText;overlay.hidden=false;announce.textContent=title}
+function start(){reset();state='playing';overlay.hidden=true;announce.textContent='게임 시작';schedule()}
+function schedule(){clearTimeout(timer);timer=setTimeout(tick,Math.max(65,145-score*3))}
+function end(win=false){state='over';clearTimeout(timer);show(win?'완벽해요!':'게임 오버',win?'보드를 모두 채웠어요!':'점수: '+score+'점. 다시 도전해 보세요.','다시 시작')}
+function tick(){if(state!=='playing')return;direction=nextDirection;turned=false;const head={x:snake[0].x+direction.x,y:snake[0].y+direction.y};const eating=food&&head.x===food.x&&head.y===food.y;const body=eating?snake:snake.slice(0,-1);if(head.x<0||head.x>=N||head.y<0||head.y>=N||body.some(p=>p.x===head.x&&p.y===head.y)){end();return}snake.unshift(head);if(eating){score++;scoreEl.textContent=score;if(score>best){best=score;bestEl.textContent=best;try{localStorage.setItem('snake-best',String(best))}catch(e){}}food=spawnFood();if(!food){draw();end(true);return}}else snake.pop();draw();schedule()}
+function pause(){if(state==='playing'){state='paused';clearTimeout(timer);show('일시정지','스페이스바 또는 버튼을 눌러 계속하세요.','계속하기')}else if(state==='paused'){state='playing';overlay.hidden=true;announce.textContent='게임 계속';schedule()}}
+startButton.addEventListener('click',()=>state==='paused'?pause():start());document.getElementById('restart').addEventListener('click',start);
+window.addEventListener('keydown',e=>{const moves={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0}};if(e.key in moves){e.preventDefault();if(state==='ready'||state==='over')start();if(state!=='playing'||turned)return;const d=moves[e.key];if(d.x===-direction.x&&d.y===-direction.y)return;nextDirection=d;turned=true}else if(e.code==='Space'){e.preventDefault();if(state==='ready'||state==='over')start();else pause()}});
+reset();
+})();
+</script>
+</body>
+</html>
